@@ -41,31 +41,52 @@ app.get('/api/daily', async (req, res) => {
 
     const response = await axios.get(nasaUrl, { timeout: 15000 });
     const data = response.data;
+    const imageUrl = data.url || data.hdurl;
 
-    // 4. Save to MongoDB
-    const newPost = new Post({
-      date: data.date,
-      title: data.title,
-      explanation: data.explanation,
-      imageUrl: data.url,
-      mediaType: data.media_type
-    });
+    if (!imageUrl) {
+      throw new Error("NASA APOD response missing media URL");
+    }
 
-    await newPost.save();
-    console.log("Saved to MongoDB");
+    // 4. Upsert to MongoDB by NASA's returned date (avoids duplicate key errors on UTC vs. EST rollover or concurrent hits)
+    const savedPost = await Post.findOneAndUpdate(
+      { date: data.date },
+      {
+        $setOnInsert: {
+          date: data.date,
+          title: data.title,
+          explanation: data.explanation,
+          imageUrl,
+          mediaType: data.media_type
+        }
+      },
+      { new: true, upsert: true }
+    );
+    console.log("Saved/Retrieved from MongoDB");
 
     // 5. Send to User
-    res.json(newPost);
+    res.json(savedPost);
 
   } catch (err) {
     console.error("NASA Failed, sending backup:", err.message);
-    
-    // You MUST send this JSON back so the site doesn't load forever
+
+    // Try returning the most recent cached post from MongoDB first
+    try {
+      const latestPost = await Post.findOne().sort({ date: -1 });
+      if (latestPost) {
+        return res.json(latestPost);
+      }
+    } catch (dbErr) {
+      console.error("Backup DB lookup failed:", dbErr.message);
+    }
+
+    // You MUST send this JSON back with the schema App.jsx expects so the site renders cleanly
     res.json({
-        title: "Backup Space Data",
-        url: "https://apod.nasa.gov/apod/image/2301/DiabloCanyon_Benintende_960.jpg",
-        explanation: "NASA API is currently unavailable. This is a backup image showing the Milky Way...",
-        media_type: "image"
+      date: new Date().toISOString().split('T')[0],
+      title: "Backup Space Data",
+      imageUrl: "https://apod.nasa.gov/apod/image/2301/DiabloCanyon_Benintende_960.jpg",
+      explanation: "NASA API is currently unavailable. This is a backup image showing the Milky Way...",
+      mediaType: "image",
+      likes: []
     });
   }
 });
