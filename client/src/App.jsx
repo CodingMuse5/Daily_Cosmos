@@ -14,6 +14,11 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState('home');
   const [asteroids, setAsteroids] = useState([]);
+  const [mediaError, setMediaError] = useState(false);
+
+  useEffect(() => {
+    setMediaError(false);
+  }, [post?.imageUrl]);
 
 
   const backgroundImageUrl = "https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=2072&auto=format&fit=crop";
@@ -175,11 +180,64 @@ function App() {
             {post && (
               <div className="bg-gray-900/60 backdrop-blur-xl rounded-3xl overflow-hidden shadow-2xl border border-white/10">
                 <div className="relative h-96 w-full bg-black/50">
-                  {post.mediaType === 'video' ? (
-                    <iframe src={post.imageUrl} className="w-full h-full object-cover" title="Space Video" allowFullScreen></iframe>
-                  ) : (
-                    <img src={post.imageUrl} alt={post.title} className="w-full h-full object-contain" />
-                  )}
+                  {(() => {
+                    const url = post.imageUrl || '';
+                    const isDirectVideo = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url);
+                    const isEmbedIframe = /youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\//i.test(url);
+
+                    if (!url || mediaError || (post.mediaType === 'video' && !isDirectVideo && !isEmbedIframe)) {
+                      return (
+                        <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-slate-900 via-indigo-950/60 to-black">
+                          <p className="text-lg font-semibold text-blue-200 mb-2">
+                            {post.mediaType === 'video' ? 'Space Video Preview Unavailable' : 'Space Image Preview Unavailable'}
+                          </p>
+                          <p className="text-sm text-gray-400 max-w-md mb-4">
+                            This NASA media link cannot be embedded directly in the dashboard.
+                          </p>
+                          {url && (
+                            <a
+                              href={url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-full transition"
+                            >
+                              Open Media on NASA
+                            </a>
+                          )}
+                        </div>
+                      );
+                    }
+
+                    if (post.mediaType === 'video' && isDirectVideo) {
+                      return (
+                        <video
+                          src={url}
+                          controls
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          onError={() => setMediaError(true)}
+                          className="w-full h-full object-contain"
+                        />
+                      );
+                    }
+
+                    if (post.mediaType === 'video') {
+                      return (
+                        <iframe src={url} className="w-full h-full object-cover" title="Space Video" allowFullScreen></iframe>
+                      );
+                    }
+
+                    return (
+                      <img
+                        src={url}
+                        alt={post.title}
+                        onError={() => setMediaError(true)}
+                        className="w-full h-full object-contain"
+                      />
+                    );
+                  })()}
                 </div>
 
                 <div className="p-8 bg-gradient-to-b from-transparent to-gray-950/50">
